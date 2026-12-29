@@ -610,8 +610,9 @@ function nextTaskId_(board) {
   const lastRow = board.getLastRow();
   if (lastRow >= 2) {
     board.getRange(2, 1, lastRow - 1, 1).getValues().forEach(r => {
-      const m = String(r[0]).match(/(\d+)$/);
-      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      const parts = String(r[0] || '').trim().split('-');
+      const num = parseInt(parts[parts.length - 1], 10);
+      if (!isNaN(num) && num > maxNum) maxNum = num;
     });
   }
   return 'TB-' + String(maxNum + 1).padStart(4, '0');
@@ -824,8 +825,9 @@ function addProfileToSheet(actorEmail, profile) {
     function syncNextSeqFromTasks() {
       let maxNum = 0;
       (state.tasks || []).forEach(t => {
-        const m = String(t.id || '').match(/(\d+)$/);
-        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        const parts = String(t.id || '').split('-');
+        const num = parseInt(parts[1], 10);
+        if (!isNaN(num)) maxNum = Math.max(maxNum, num);
       });
       state.nextTaskSeq = Math.max(state.nextTaskSeq || 1, maxNum + 1);
     }
@@ -841,13 +843,19 @@ function addProfileToSheet(actorEmail, profile) {
     }
 
     function dedupeTasks(tasks) {
-      const seen = new Set();
+      const seen = {};
       const clean = [];
-      (tasks || []).forEach(t => {
-        if (!t || !t.id || seen.has(t.id)) return;
-        seen.add(t.id);
+      (tasks || []).forEach((t, idx) => {
+        if (!t || !t.id) return;
+        let uid = String(t.id);
+        if (seen[uid]) {
+          seen[uid]++;
+          uid = uid + '-' + seen[uid];
+        } else {
+          seen[uid] = 1;
+        }
         const st = normalizeStatus(t.status, t.completed);
-        clean.push(Object.assign({}, t, { status: st, completed: st === 'Completed' }));
+        clean.push(Object.assign({}, t, { id: uid, status: st, completed: st === 'Completed' }));
       });
       return clean;
     }
